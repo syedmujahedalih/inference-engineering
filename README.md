@@ -1,1 +1,406 @@
-# inference-engineering
+# Inference Engineering
+
+A hands-on learning repository for understanding how language models run in
+production: memory, latency, batching, serving engines, benchmarking, and GPU
+performance.
+
+The goal is not to collect tutorials or hide the work behind abstractions. Each
+topic should produce:
+
+1. A prediction about system behavior.
+2. A small implementation or controlled experiment.
+3. Measurements that confirm or challenge the prediction.
+4. A written explanation published on Substack.
+
+## Learning principles
+
+- **Correctness before performance.** Prove that an optimization preserves the
+  expected output before benchmarking it.
+- **Measure instead of guessing.** Record latency, throughput, memory, workload,
+  hardware, and configuration.
+- **Change one variable at a time.** Otherwise, a faster result teaches very
+  little.
+- **Start small.** Understand the mechanism on an M4 Mac Mini before paying for
+  a larger GPU.
+- **Reproduce on CUDA.** Local MLX experiments teach the idea; rented NVIDIA
+  GPUs teach production constraints.
+- **Write to clarify.** If an experiment cannot be explained simply, it
+  probably is not understood yet.
+
+## Roadmap
+
+The schedule is intentionally flexible. A phase is complete when its exit
+criteria are met, not when a calendar week ends.
+
+### Phase 1 — Inference metrics
+
+**Questions**
+
+- What is the difference between latency and throughput?
+- How do time to first token (TTFT) and time per output token (TPOT) relate to
+  prefill and decode?
+- Why can a system improve throughput while making an individual request
+  slower?
+- What workload information must accompany a benchmark result?
+
+**Experiment**
+
+Build a small timing harness around an existing local model. Separate model
+loading, prefill, and decoding time. Run the same prompt more than once to
+observe warm-up effects.
+
+**Record**
+
+- Input and output token counts
+- TTFT
+- TPOT or inter-token latency
+- End-to-end latency
+- Output tokens per second
+- Model, precision, hardware, and software versions
+
+**Substack post**
+
+> LLM Inference Metrics I Kept Confusing—and What They Actually Measure
+
+**Exit criteria**
+
+Explain which metric matters for an interactive chat request, which matters for
+an offline batch job, and why a benchmark without workload details is
+incomplete.
+
+---
+
+### Phase 2 — KV cache from scratch with MLX
+
+**Questions**
+
+- What exactly is stored in a KV cache?
+- Why does it accelerate decoding but not eliminate prefill?
+- Which dimensions make KV-cache memory grow?
+- Why should cached and uncached decoding produce equivalent results?
+
+**Experiment**
+
+Implement a minimal causal-attention layer in MLX with two decoding paths:
+
+1. Recompute keys and values for every previous token.
+2. Compute keys and values only for the new token and append them to a cache.
+
+Start with:
+
+```text
+batch size   = 1
+hidden size  = 128
+heads        = 4
+sequence     = 64 tokens
+```
+
+Assert that cached and uncached outputs are numerically close. Then benchmark
+prompt lengths of 64, 256, and 1,024 tokens while generating a fixed number of
+new tokens.
+
+**Substack post**
+
+> I Implemented a KV Cache From Scratch on an M4 Mac Mini
+
+**Exit criteria**
+
+Draw the cache tensor shape from memory, calculate its approximate size, and
+explain why uncached decoding performs increasing amounts of repeated work.
+
+---
+
+### Phase 3 — Real-model inference with MLX
+
+**Questions**
+
+- How do the concepts from the toy implementation appear in a real model?
+- How do quantization and model size affect memory and latency?
+- What changes between cold and warm execution?
+- How does batch size affect throughput and memory?
+
+**Experiment**
+
+Run a small open model through MLX and vary one dimension at a time:
+
+```text
+prompt length: 128, 512, 2,048
+output length: fixed
+batch size:    1, 2, 4
+precision:     one baseline plus one quantized variant
+```
+
+Compare observations with the predictions made before each run.
+
+**Substack post**
+
+> What Happens to Local LLM Inference as Context and Batch Size Grow?
+
+**Exit criteria**
+
+Explain the difference between model-weight memory, KV-cache memory, temporary
+working memory, and total process memory.
+
+---
+
+### Phase 4 — CUDA and rented GPU fundamentals
+
+**Questions**
+
+- How is discrete GPU VRAM different from Apple unified memory?
+- What data must move between CPU memory and VRAM?
+- What causes a CUDA out-of-memory failure?
+- Why are warm-up and synchronization important when timing GPU operations?
+
+**Experiment**
+
+Reproduce the KV-cache and real-model experiments on a rented NVIDIA GPU using
+PyTorch and Hugging Face. Keep the model, prompts, generation length, and
+precision as comparable as practical.
+
+Monitor:
+
+- Allocated and reserved VRAM
+- GPU utilization
+- Model loading time
+- Prefill and decode latency
+- Cache growth
+- Idle resources that continue to incur cost
+
+**Substack post**
+
+> From MLX to CUDA: Reproducing My KV-Cache Experiment on a Rented GPU
+
+**Exit criteria**
+
+Explain why the MLX and CUDA measurements differ without treating either result
+as universally representative.
+
+---
+
+### Phase 5 — Serving a model with vLLM
+
+**Questions**
+
+- What does a serving engine do beyond calling `model.generate()`?
+- What is continuous batching?
+- How does PagedAttention manage KV-cache memory?
+- What happens when multiple requests have different prompt and output lengths?
+
+**Experiment**
+
+Serve a small model behind an OpenAI-compatible vLLM endpoint. Begin with one
+request, then introduce concurrent clients with mixed request lengths.
+
+Observe:
+
+- Queueing time
+- TTFT
+- TPOT
+- Request throughput
+- Token throughput
+- Active and waiting sequences
+- KV-cache utilization
+
+**Substack post**
+
+> From `generate()` to a Real Inference Server: My First vLLM Deployment
+
+**Exit criteria**
+
+Explain continuous batching and PagedAttention in your own words, including
+which problem each one solves.
+
+---
+
+### Phase 6 — Benchmarking and workload design
+
+**Questions**
+
+- What makes a benchmark representative rather than merely repeatable?
+- How do request rate, concurrency, prompt length, and output length interact?
+- What are open-loop and closed-loop load generation?
+- Which percentiles reveal tail-latency problems?
+
+**Experiment**
+
+Create at least three named workloads:
+
+1. Interactive chat: short-to-medium prompts with latency-sensitive users.
+2. Long-context analysis: large prefills with moderate outputs.
+3. Offline generation: throughput-focused requests with relaxed latency.
+
+For each workload, increase offered load until latency degrades or the server
+reaches saturation.
+
+Report medians and tail percentiles rather than only averages.
+
+**Substack post**
+
+> I Load-Tested an LLM Server and Found Its Saturation Point
+
+**Exit criteria**
+
+Given a benchmark chart, identify whether the system is compute-bound,
+memory-capacity-bound, memory-bandwidth-bound, or queueing under excess demand—or
+state what additional evidence is required.
+
+---
+
+### Phase 7 — Optimization experiments
+
+Investigate optimizations individually rather than enabling everything at
+once.
+
+Potential studies:
+
+- Quantization
+- Prefix caching
+- Chunked prefill
+- Maximum batched token configuration
+- Scheduler behavior
+- Speculative decoding
+- Tensor parallelism
+
+For every optimization:
+
+1. Describe the mechanism.
+2. Predict which workloads should benefit.
+3. Define a baseline.
+4. Change only the relevant configuration.
+5. Measure benefits and regressions.
+6. Document where the optimization is ineffective.
+
+**Substack post series**
+
+> Prefix Caching: When It Helps and When It Does Absolutely Nothing
+
+> Quantization Made My Model Smaller—But Did It Make Inference Faster?
+
+**Exit criteria**
+
+Recommend an optimization only with a workload, objective, and measured
+trade-off attached.
+
+---
+
+### Phase 8 — Capstone benchmark report
+
+Design a reproducible comparison of two configurations, serving engines, model
+variants, or GPUs.
+
+The report must include:
+
+- The question and hypothesis
+- Hardware and software configuration
+- Dataset or synthetic workload distribution
+- Warm-up and measurement procedure
+- Latency percentiles
+- Token throughput
+- Memory usage
+- Cost estimate
+- Limitations and likely sources of error
+- Raw results and scripts required for reproduction
+
+**Substack post**
+
+Publish the report as a complete technical case study rather than a tool
+overview.
+
+**Exit criteria**
+
+Another person can clone the repository, follow the documented procedure, and
+produce a comparable result.
+
+## Repository structure
+
+```text
+inference-engineering/
+├── 01-metrics/
+├── 02-kv-cache-mlx/
+├── 03-mlx-real-model/
+├── 04-cuda-kv-cache/
+├── 05-vllm-serving/
+├── 06-load-testing/
+├── 07-optimizations/
+├── 08-capstone/
+├── posts/
+│   └── drafts/
+├── results/
+└── README.md
+```
+
+Each experiment directory should eventually contain:
+
+```text
+README.md          # question, hypothesis, method, findings
+src/               # implementation
+tests/             # correctness checks
+benchmark.py       # repeatable benchmark entry point
+results/           # raw measurements
+figures/           # generated charts
+environment.md     # hardware and software details
+```
+
+## Experiment template
+
+Use this before writing code:
+
+```markdown
+# Experiment title
+
+## Question
+What am I trying to understand?
+
+## Hypothesis
+What do I expect, and why?
+
+## Variables
+- Independent:
+- Dependent:
+- Controlled:
+
+## Environment
+- Hardware:
+- Model:
+- Precision:
+- Framework:
+- Relevant versions:
+
+## Procedure
+Exact reproducible steps.
+
+## Results
+Raw data and plots.
+
+## Interpretation
+What happened, and what evidence supports the explanation?
+
+## Limitations
+What can this experiment not establish?
+
+## Next experiment
+What uncertainty remains?
+```
+
+## Immediate next milestone
+
+The current task is **Phase 2: KV cache from scratch with MLX**.
+
+- [ ] Create the `02-kv-cache-mlx` experiment directory.
+- [ ] Write the question and hypothesis before implementing anything.
+- [ ] Implement uncached causal decoding.
+- [ ] Implement cached causal decoding.
+- [ ] Add a numerical-equivalence test.
+- [ ] Print and explain every cache dimension.
+- [ ] Benchmark three prompt lengths.
+- [ ] Record raw results.
+- [ ] Produce one latency chart and one memory chart.
+- [ ] Draft the Substack post from the experiment notes.
+
+## What “done” means
+
+This repository is successful if it shows a progression from intuition to
+implementation to evidence. The number of frameworks covered matters less than
+whether each result is understood, measured, reproducible, and explained
+clearly.
