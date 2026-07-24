@@ -27,6 +27,102 @@ topic should produce:
 - **Write to clarify.** If an experiment cannot be explained simply, it
   probably is not understood yet.
 
+## Deep-ML practice spine
+
+The [Deep-ML Inference Engineering
+collection](https://www.deep-ml.com/collections/Inference%20Engineering) is the
+guided foundation for this roadmap. Its theory-first coding problems provide a
+useful bridge between reading about a concept and experimenting with it inside
+a real inference stack.
+
+The learning loop is:
+
+```text
+Read the theory
+      ↓
+Write a prediction or intuition
+      ↓
+Solve the focused coding problem
+      ↓
+Review correctness and edge cases
+      ↓
+Combine related concepts in a real experiment
+      ↓
+Publish the findings on Substack
+```
+
+Deep-ML problems are not a substitute for systems experiments. They establish
+the mechanism; the MLX, CUDA, and vLLM phases test how the mechanism behaves in
+practice.
+
+### Priority path through the collection
+
+The collection is broad. The initial LLM inference path is:
+
+1. **Model evaluation**
+   - Perplexity
+   - MMLU log-probability scoring
+2. **Latency and throughput**
+   - P50, P95, and P99 latency
+   - TTFT, ITL, and tokens per second
+   - End-to-end latency decomposition
+3. **Mathematical building blocks**
+   - Matrix-vector and matrix-matrix multiplication
+   - Softmax and log-softmax
+4. **Transformer mechanics**
+   - Tokenization
+   - Positional embeddings and RoPE
+   - RMSNorm and residual connections
+5. **Attention**
+   - Self-attention
+   - Multi-head attention
+   - Masked attention
+   - Grouped-query attention
+   - KV caching
+6. **Inference bottlenecks**
+   - Arithmetic intensity
+   - Compute-bound versus memory-bound execution
+   - Roofline analysis
+7. **Serving mechanics**
+   - Static and continuous batching
+   - Quantization
+   - KV-cache memory budgeting
+   - Prefix caching
+   - Speculative decoding
+
+Fine-tuning, distillation, diffusion, vision, audio, and video problems can wait
+until they support a specific learning goal.
+
+### How agents should be used
+
+For the focused coding problems:
+
+1. Make a genuine attempt without an agent writing the solution.
+2. Record the expected inputs, outputs, shapes, and edge cases.
+3. Run the platform tests.
+4. Ask an agent to review the completed solution and identify mistakes or
+   missing cases without replacing it wholesale.
+5. Save the explanation and lesson learned, not merely the final code.
+
+Agents can take a larger role in experiment scaffolding, test harnesses, data
+collection, plotting, and editing Substack drafts after the underlying concept
+is understood.
+
+### Perplexity checkpoint
+
+Perplexity is the exponentiated average negative log-likelihood:
+
+```text
+PPL = exp(average negative log-likelihood)
+```
+
+Lower perplexity means the model assigned higher probability to the observed
+tokens and was therefore less surprised by that data. “Lower is better” is only
+a safe comparison when the held-out dataset, tokenizer, context treatment, and
+evaluation procedure are compatible. Perplexity measures next-token likelihood;
+it does not directly measure instruction following, reasoning, factuality, or
+safety.
+
 ## Roadmap
 
 The schedule is intentionally flexible. A phase is complete when its exit
@@ -385,7 +481,24 @@ What uncertainty remains?
 
 ## Immediate next milestone
 
-The current task is **Phase 2: KV cache from scratch with MLX**.
+The current task is to follow the focused Deep-ML path from model evaluation to
+attention, then use that foundation for **Phase 2: KV cache from scratch with
+MLX**.
+
+### Guided foundations
+
+- [x] Calculate perplexity for a language model.
+- [ ] Explain when two perplexity scores are meaningfully comparable.
+- [ ] Complete MMLU log-probability scoring.
+- [ ] Complete the latency and throughput problems.
+- [ ] Refresh matrix multiplication, softmax, and log-softmax.
+- [ ] Complete tokenization, positional embedding, and RoPE problems.
+- [ ] Complete RMSNorm and residual-connection problems.
+- [ ] Implement self-attention, multi-head attention, and masked attention.
+- [ ] Implement grouped-query attention.
+- [ ] Complete the Deep-ML KV-cache problem.
+
+### First systems experiment
 
 - [ ] Create the `02-kv-cache-mlx` experiment directory.
 - [ ] Write the question and hypothesis before implementing anything.
