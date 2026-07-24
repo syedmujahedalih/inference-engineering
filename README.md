@@ -1,8 +1,8 @@
-# Inference Engineering
+# Inference Engineering for Generative AI
 
-A hands-on learning repository for understanding how language models run in
-production: memory, latency, batching, serving engines, benchmarking, and GPU
-performance.
+A hands-on learning repository for understanding how generative AI models run
+in production: memory, latency, batching, serving runtimes, benchmarking, GPU
+performance, and infrastructure.
 
 The goal is not to collect tutorials or hide the work behind abstractions. Each
 topic should produce:
@@ -26,6 +26,40 @@ topic should produce:
   GPUs teach production constraints.
 - **Write to clarify.** If an experiment cannot be explained simply, it
   probably is not understood yet.
+
+## Scope: generative AI production systems
+
+Inference engineering is not limited to large language models. This repository
+studies the runtime and infrastructure techniques required to operate
+generative models across modalities:
+
+- Autoregressive text and code models
+- Vision-language and other multimodal models
+- Image and video generation models
+- Speech recognition and text-to-speech models
+- Embedding and reranking models that support generative systems
+
+Many systems concerns are shared across these workloads:
+
+- Batching and concurrency
+- Caching and reuse
+- Quantization and reduced-precision execution
+- Parallelism and communication
+- Memory capacity and bandwidth
+- Scheduling and workload isolation
+- Latency, throughput, cost, and quality trade-offs
+- Autoscaling, cold starts, observability, and reliability
+
+The model-level mechanics and useful metrics still vary by modality. KV caching,
+prefill, decode, and token throughput are central to autoregressive models.
+Diffusion models introduce denoising steps, latent resolution, and guidance.
+Streaming audio introduces chunking and real-time factor. Video generation
+introduces large spatiotemporal latent or token sequences and different
+parallelism requirements.
+
+Autoregressive language models are the first learning vehicle because their
+inference loop makes many foundational systems concepts easy to inspect. They
+are the starting point, not the boundary of inference engineering.
 
 ## Deep-ML practice spine
 
@@ -52,12 +86,13 @@ Publish the findings on Substack
 ```
 
 Deep-ML problems are not a substitute for systems experiments. They establish
-the mechanism; the MLX, CUDA, and vLLM phases test how the mechanism behaves in
-practice.
+the mechanism; the MLX, CUDA, serving-runtime, and modality-specific phases test
+how the mechanism behaves in practice.
 
 ### Priority path through the collection
 
-The collection is broad. The initial LLM inference path is:
+The collection is broad. The initial path uses autoregressive language-model
+inference to build the shared foundations:
 
 1. **Model evaluation**
    - Perplexity
@@ -90,8 +125,9 @@ The collection is broad. The initial LLM inference path is:
    - Prefix caching
    - Speculative decoding
 
-Fine-tuning, distillation, diffusion, vision, audio, and video problems can wait
-until they support a specific learning goal.
+Fine-tuning and distillation can wait until they support a specific learning
+goal. Diffusion, vision, audio, and video problems return in the
+modality-extension phase after the shared runtime foundations are established.
 
 ### How agents should be used
 
@@ -135,6 +171,8 @@ criteria are met, not when a calendar week ends.
 - What is the difference between latency and throughput?
 - How do time to first token (TTFT) and time per output token (TPOT) relate to
   prefill and decode?
+- Which corresponding latency and throughput units are useful for image,
+  speech, and video generation?
 - Why can a system improve throughput while making an individual request
   slower?
 - What workload information must accompany a benchmark result?
@@ -156,7 +194,8 @@ observe warm-up effects.
 
 **Substack post**
 
-> LLM Inference Metrics I Kept Confusing—and What They Actually Measure
+> Generative AI Inference Metrics I Kept Confusing—and What They Actually
+> Measure
 
 **Exit criteria**
 
@@ -230,7 +269,7 @@ Compare observations with the predictions made before each run.
 
 **Substack post**
 
-> What Happens to Local LLM Inference as Context and Batch Size Grow?
+> What Happens to Local Language-Model Inference as Context and Batch Size Grow?
 
 **Exit criteria**
 
@@ -320,11 +359,16 @@ which problem each one solves.
 
 **Experiment**
 
-Create at least three named workloads:
+Create named workloads with explicit distributions rather than one generic
+request loop. Begin with text generation, then adapt the method to other
+modalities:
 
 1. Interactive chat: short-to-medium prompts with latency-sensitive users.
 2. Long-context analysis: large prefills with moderate outputs.
 3. Offline generation: throughput-focused requests with relaxed latency.
+4. Image generation: varying batch size, resolution, and denoising steps.
+5. Streaming speech: different chunk sizes and concurrent streams.
+6. Video generation: varying duration, resolution, and frame count.
 
 For each workload, increase offered load until latency degrades or the server
 reaches saturation.
@@ -333,7 +377,7 @@ Report medians and tail percentiles rather than only averages.
 
 **Substack post**
 
-> I Load-Tested an LLM Server and Found Its Saturation Point
+> I Load-Tested a Generative AI Service and Found Its Saturation Point
 
 **Exit criteria**
 
@@ -380,7 +424,41 @@ trade-off attached.
 
 ---
 
-### Phase 8 — Capstone benchmark report
+### Phase 8 — Modality extensions
+
+Apply the shared inference-engineering method to at least one non-text
+generative workload.
+
+Potential tracks:
+
+- **Vision-language models:** visual token counts, preprocessing, prefill cost,
+  and mixed text-image requests
+- **Image generation:** denoising schedules, latent resolution, classifier-free
+  guidance, and images per second
+- **Speech recognition and generation:** streaming chunks, time to first audio,
+  and real-time factor
+- **Video generation:** latent-memory growth, frame count, context parallelism,
+  and time to first frame
+
+**Experiment**
+
+Choose one modality and decompose a request into its major runtime stages.
+Measure how one workload dimension—such as resolution, duration, steps, or
+visual-token count—changes latency, throughput, and memory.
+
+**Substack post**
+
+> Inference Engineering Beyond Text: Profiling My First [Image, Audio, Video, or
+> Multimodal] Model
+
+**Exit criteria**
+
+Explain which techniques transferred directly from language-model serving,
+which required a modality-specific equivalent, and which metrics had to change.
+
+---
+
+### Phase 9 — Capstone benchmark report
 
 Design a reproducible comparison of two configurations, serving engines, model
 variants, or GPUs.
@@ -392,7 +470,7 @@ The report must include:
 - Dataset or synthetic workload distribution
 - Warm-up and measurement procedure
 - Latency percentiles
-- Token throughput
+- The modality-appropriate throughput unit
 - Memory usage
 - Cost estimate
 - Limitations and likely sources of error
@@ -419,7 +497,8 @@ inference-engineering/
 ├── 05-vllm-serving/
 ├── 06-load-testing/
 ├── 07-optimizations/
-├── 08-capstone/
+├── 08-modality-extension/
+├── 09-capstone/
 ├── posts/
 │   └── drafts/
 ├── results/
